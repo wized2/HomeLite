@@ -26,6 +26,8 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var hiddenAppsList: RecyclerView
     private lateinit var emptyHiddenText: TextView
     private lateinit var adapter: HiddenAppsAdapter
+    private lateinit var colsValue: TextView
+    private lateinit var rowsValue: TextView
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -43,6 +45,27 @@ class SettingsActivity : AppCompatActivity() {
 
         findViewById<MaterialToolbar>(R.id.settingsToolbar).setNavigationOnClickListener {
             finish()
+        }
+
+        colsValue = findViewById(R.id.colsValue)
+        rowsValue = findViewById(R.id.rowsValue)
+        updateGridLabels()
+
+        findViewById<MaterialButton>(R.id.colsMinus).setOnClickListener {
+            Prefs.setGridColumns(this, Prefs.getGridColumns(this) - 1)
+            updateGridLabels()
+        }
+        findViewById<MaterialButton>(R.id.colsPlus).setOnClickListener {
+            Prefs.setGridColumns(this, Prefs.getGridColumns(this) + 1)
+            updateGridLabels()
+        }
+        findViewById<MaterialButton>(R.id.rowsMinus).setOnClickListener {
+            Prefs.setGridRows(this, Prefs.getGridRows(this) - 1)
+            updateGridLabels()
+        }
+        findViewById<MaterialButton>(R.id.rowsPlus).setOnClickListener {
+            Prefs.setGridRows(this, Prefs.getGridRows(this) + 1)
+            updateGridLabels()
         }
 
         emptyHiddenText = findViewById(R.id.emptyHiddenText)
@@ -66,6 +89,11 @@ class SettingsActivity : AppCompatActivity() {
     override fun onDestroy() {
         executor.shutdown()
         super.onDestroy()
+    }
+
+    private fun updateGridLabels() {
+        colsValue.text = Prefs.getGridColumns(this).toString()
+        rowsValue.text = Prefs.getGridRows(this).toString()
     }
 
     private fun loadHiddenApps() {

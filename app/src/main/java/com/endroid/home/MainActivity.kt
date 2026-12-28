@@ -9,6 +9,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.widget.PopupMenu
 import androidx.appcompat.app.AppCompatActivity
@@ -18,48 +19,75 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.RecyclerView
+import androidx.recyclerview.widget.SimpleItemAnimator
 import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var appGrid: RecyclerView
     private lateinit var adapter: AppAdapter
+    private lateinit var layoutManager: GridLayoutManager
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
+
+    private var currentColumns = Prefs.DEFAULT_COLUMNS
+    private var currentRows = Prefs.DEFAULT_ROWS
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_main)
 
-        appGrid = findViewById(R.id.appGrid)
-        adapter = AppAdapter(mutableListOf()) { app -> launchApp(app) }
+        currentColumns = Prefs.getGridColumns(this)
+        currentRows = Prefs.getGridRows(this)
 
-        appGrid.layoutManager = GridLayoutManager(this, GRID_COLUMNS)
+        appGrid = findViewById(R.id.appGrid)
+        adapter = AppAdapter(
+            items = mutableListOf(),
+            onAppClick = { app -> launchApp(app) },
+            onAppMenu = { anchor, app -> showAppMenu(anchor, app) }
+        )
+
+        layoutManager = GridLayoutManager(this, currentColumns)
+        appGrid.layoutManager = layoutManager
         appGrid.adapter = adapter
         appGrid.setHasFixedSize(true)
+        (appGrid.itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
 
-        val baseHorizontalPx = dpToPx(12)
-        val baseVerticalPx = dpToPx(16)
         ViewCompat.setOnApplyWindowInsetsListener(appGrid) { view, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val basePad = computeBasePaddingPx(view.width, view.height)
             view.setPadding(
-                baseHorizontalPx + bars.left,
-                baseVerticalPx + bars.top,
-                baseHorizontalPx + bars.right,
-                baseVerticalPx + bars.bottom
+                basePad + bars.left,
+                basePad + bars.top,
+                basePad + bars.right,
+                basePad + bars.bottom
             )
-            view.post { updateRowHeight() }
+            view.post { updateTileMetrics() }
             insets
         }
 
-        appGrid.post { updateRowHeight() }
+        appGrid.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+            if ((right - left) != (oldRight - oldLeft) || (bottom - top) != (oldBottom - oldTop)) {
+                updateTileMetrics()
+            }
+        }
+
+        appGrid.post { updateTileMetrics() }
         attachDragHelper()
         loadApps()
     }
 
     override fun onResume() {
         super.onResume()
+        val newColumns = Prefs.getGridColumns(this)
+        val newRows = Prefs.getGridRows(this)
+        if (newColumns != currentColumns || newRows != currentRows) {
+            currentColumns = newColumns
+            currentRows = newRows
+            layoutManager.spanCount = currentColumns
+            updateTileMetrics()
+        }
         loadApps()
     }
 
@@ -68,12 +96,79 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    private fun updateRowHeight() {
-        val availableHeight = appGrid.height - appGrid.paddingTop - appGrid.paddingBottom
-        if (availableHeight <= 0) return
-        val verticalItemMargin = dpToPx(12) // 6dp top + 6dp bottom in item_app.xml
-        val rowHeight = (availableHeight / GRID_ROWS) - verticalItemMargin
-        adapter.rowHeightPx = rowHeight.coerceAtLeast(dpToPx(72))
+    override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_MENU) {
+            val focused = currentFocus
+            val holder = focused?.let { appGrid.findContainingViewHolder(it) }
+            val app = holder?.bindingAdapterPosition?.let { adapter.getItemAt(it) }
+            if (focused != null && app != null) {
+                showAppMenu(focused, app)
+            } else {
+                startActivity(Intent(this, SettingsActivity::class.java))
+            }
+            return true
+        }
+        return super.onKeyUp(keyCode, event)
+    }
+
+    private fun computeBasePaddingPx(width: Int, height: Int): Int {
+        val minDim = minOf(
+            if (width > 0) width else resources.displayMetrics.widthPixels,
+            if (height > 0) height else resources.displayMetrics.heightPixels
+        )
+        return when {
+            minDim <= 260 -> 2
+            minDim <= 360 -> 4
+            else -> dpToPx(8)
+        }
+    }
+
+    private fun updateTileMetrics() {
+        val innerWidth = appGrid.width - appGrid.paddingLeft - appGrid.paddingRight
+        val innerHeight = appGrid.height - appGrid.paddingTop - appGrid.paddingBottom
+        if (innerWidth <= 0 || innerHeight <= 0) return
+
+        val cellWidth = innerWidth / currentColumns
+        val cellHeight = innerHeight / currentRows
+        val minCell = minOf(cellWidth, cellHeight)
+
+        val marginPx = (minCell * 0.04f).toInt().coerceIn(1, dpToPx(6))
+        val tileWidth = (cellWidth - marginPx * 2).coerceAtLeast(16)
+        val tileHeight = (cellHeight - marginPx * 2).coerceAtLeast(16)
+        val minTile = minOf(tileWidth, tileHeight)
+
+        val paddingPx = (minTile * 0.08f).toInt().coerceIn(1, dpToPx(10))
+        val showLabel = tileHeight >= dpToPx(34) && tileWidth >= dpToPx(42)
+
+        val labelTextSizePx = if (showLabel) {
+            (minTile * 0.17f).coerceIn(spToPx(8f), spToPx(15f))
+        } else {
+            0f
+        }
+        val labelTopMarginPx = if (showLabel) {
+            (tileHeight * 0.04f).toInt().coerceIn(1, dpToPx(6))
+        } else {
+            0
+        }
+        val reservedLabelHeight = if (showLabel) {
+            (labelTextSizePx * 1.25f).toInt() + labelTopMarginPx
+        } else {
+            0
+        }
+
+        val maxIconW = tileWidth - paddingPx * 2
+        val maxIconH = tileHeight - paddingPx * 2 - reservedLabelHeight
+        val iconSizePx = minOf(maxIconW, maxIconH).coerceAtLeast(12)
+
+        adapter.metrics = AppAdapter.TileMetrics(
+            rowHeightPx = tileHeight,
+            iconSizePx = iconSizePx,
+            marginPx = marginPx,
+            paddingPx = paddingPx,
+            labelTopMarginPx = labelTopMarginPx,
+            labelTextSizePx = labelTextSizePx,
+            showLabel = showLabel
+        )
     }
 
     private fun attachDragHelper() {
@@ -111,23 +206,17 @@ class MainActivity : AppCompatActivity() {
                 if (actionState == ItemTouchHelper.ACTION_STATE_DRAG && viewHolder != null) {
                     dragMoved = false
                     draggedPosition = viewHolder.bindingAdapterPosition
-                    viewHolder.itemView.animate()
-                        .scaleX(1.06f)
-                        .scaleY(1.06f)
-                        .alpha(0.92f)
-                        .setDuration(120)
-                        .start()
+                    viewHolder.itemView.scaleX = 1.05f
+                    viewHolder.itemView.scaleY = 1.05f
+                    viewHolder.itemView.alpha = 0.9f
                 }
             }
 
             override fun clearView(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder) {
                 super.clearView(recyclerView, viewHolder)
-                viewHolder.itemView.animate()
-                    .scaleX(1f)
-                    .scaleY(1f)
-                    .alpha(1f)
-                    .setDuration(120)
-                    .start()
+                viewHolder.itemView.scaleX = 1f
+                viewHolder.itemView.scaleY = 1f
+                viewHolder.itemView.alpha = 1f
 
                 if (dragMoved) {
                     Prefs.saveOrder(this@MainActivity, adapter.currentKeys())
@@ -262,9 +351,10 @@ class MainActivity : AppCompatActivity() {
     private fun dpToPx(dp: Int): Int =
         (dp * resources.displayMetrics.density).toInt()
 
+    private fun spToPx(sp: Float): Float =
+        sp * resources.displayMetrics.scaledDensity
+
     companion object {
-        private const val GRID_COLUMNS = 2
-        private const val GRID_ROWS = 6
         private const val MENU_UNINSTALL = 1
         private const val MENU_APP_INFO = 2
         private const val MENU_HIDE = 3

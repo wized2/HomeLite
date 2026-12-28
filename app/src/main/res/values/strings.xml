@@ -2,6 +2,9 @@
 <resources>
     <string name="app_name">HomeLite</string>
     <string name="launcher_settings">Launcher settings</string>
+    <string name="grid_layout_title">Grid layout</string>
+    <string name="columns_label">Columns</string>
+    <string name="rows_label">Rows</string>
     <string name="action_uninstall">Uninstall</string>
     <string name="action_disable">Disable</string>
     <string name="action_app_info">App info</string>
