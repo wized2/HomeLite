@@ -61,6 +61,14 @@ object IconPack {
                 pkg.endsWith(".calc") ||
                 label == "calculator" -> R.drawable.ic_calculator
 
+            pkg == "com.android.stk" ||
+                pkg == "com.android.stk2" ||
+                pkg.endsWith(".stk") ||
+                pkg.contains("simtoolkit") ||
+                label == "sim toolkit" ||
+                label == "stk" ||
+                label == "sim menu" -> R.drawable.ic_sim_toolkit
+
             pkg.contains("fmradio") ||
                 pkg.endsWith(".radio") ||
                 label == "radio" ||

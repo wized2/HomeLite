@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+
+    <!-- Back SIM layer -->
+    <path
+        android:fillColor="#346df1"
+        android:pathData="M126,68 H254 Q282,68 302,88 L358,144 Q378,164 378,192 V358 Q378,416 320,416 H126 Q68,416 68,358 V126 Q68,68 126,68 Z" />
+
+    <!-- Front SIM card -->
+    <path android:pathData="M192,108 H320 Q348,108 368,128 L424,184 Q444,204 444,232 V398 Q444,456 386,456 H192 Q134,456 134,398 V166 Q134,108 192,108 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="289"
+                android:endY="456"
+                android:startX="289"
+                android:startY="108"
+                android:type="linear">
+                <item android:color="#a8a8ff" android:offset="0" />
+                <item android:color="#3186ff" android:offset="0.75" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Pure white rounded SIM chip -->
+    <path
+        android:fillColor="#ffffff"
+        android:pathData="M240,246 H338 A30,30 0 0,1 368,276 V344 A30,30 0 0,1 338,374 H240 A30,30 0 0,1 210,344 V276 A30,30 0 0,1 240,246 Z" />
+
+    <!-- Contact grid lines (butt cap keeps edges flush inside white chip) -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M289,246 V374 M210,310 H368"
+        android:strokeColor="#3186ff"
+        android:strokeLineCap="butt"
+        android:strokeWidth="16" />
+
+    <!-- Center contact pad -->
+    <path
+        android:fillColor="#ffffff"
+        android:pathData="M268,278 H310 A14,14 0 0,1 324,292 V328 A14,14 0 0,1 310,342 H268 A14,14 0 0,1 254,328 V292 A14,14 0 0,1 268,278 Z"
+        android:strokeColor="#3186ff"
+        android:strokeWidth="16" />
+</vector>
