@@ -177,9 +177,9 @@ class BubbleLauncherView @JvmOverloads constructor(
     private fun updateMetrics() {
         val minDim = min(width, height).toFloat()
         // Tuned so ~3 bubbles fit across 240px QVGA and ~5 across larger screens
-        val divisor = if (minDim <= 320f) 3.45f else 4.35f
-        baseIconSize = (minDim / divisor).coerceIn(48f, 156f)
-        hexSpacing = baseIconSize * 1.13f
+        val divisor = if (minDim <= 320f) 3.65f else 4.55f
+        baseIconSize = (minDim / divisor).coerceIn(44f, 148f)
+        hexSpacing = baseIconSize * 1.22f
         iconRenderPx = (baseIconSize * 1.35f).toInt().coerceIn(72, 192)
         labelPaint.textSize = (minDim * 0.056f).coerceIn(12f, 34f)
         ringPaint.strokeWidth = (minDim * 0.012f).coerceIn(2f, 6f)
@@ -252,18 +252,18 @@ class BubbleLauncherView @JvmOverloads constructor(
         val output = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(output)
 
-        // Draw circular backing disc so non-round icons sit neatly inside bubbles
-        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(115, 255, 255, 255)
+        // Fully opaque circular mask so DST_IN keeps icons at 100% brightness
+        val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
         }
         val radius = size / 2f
         val mask = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val maskCanvas = Canvas(mask)
-        maskCanvas.drawCircle(radius, radius, radius, bgPaint)
+        maskCanvas.drawCircle(radius, radius, radius, maskPaint)
 
         val content = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val contentCanvas = Canvas(content)
-        contentCanvas.drawColor(Color.argb(190, 28, 32, 46))
+        contentCanvas.drawColor(Color.WHITE)
         drawable.setBounds(0, 0, size, size)
         drawable.draw(contentCanvas)
 
@@ -296,7 +296,7 @@ class BubbleLauncherView @JvmOverloads constructor(
         val cy = height / 2f
         val lensRadius = min(width, height) * 0.66f
         val maxVisibleDist = hypot(cx, cy) + baseIconSize * 0.6f
-        val maxDrawRadius = baseIconSize * 0.56f
+        val maxDrawRadius = baseIconSize * 0.50f
 
         drawOrder.clear()
         var centerNode: BubbleNode? = null
@@ -320,12 +320,11 @@ class BubbleLauncherView @JvmOverloads constructor(
             } else {
                 0f
             }
-            val scale = 0.36f + 0.78f * lens
+            val scale = 0.38f + 0.68f * lens
 
             // Gentle inward pull toward center so surrounding rings peek in cleanly
             val pull = if (dist > 0.001f) {
-                val factor = 1f - 0.24f * (t.coerceAtMost(1f) * t.coerceAtMost(1f))
-                factor
+                1f - 0.16f * (t.coerceAtMost(1f) * t.coerceAtMost(1f))
             } else {
                 1f
             }
