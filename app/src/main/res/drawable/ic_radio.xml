@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+
+    <!-- Antenna -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M156,176 L342,88"
+        android:strokeColor="#005043"
+        android:strokeLineCap="round"
+        android:strokeWidth="26" />
+
+    <!-- Radio body -->
+    <path android:pathData="M132,160 H380 A68,68 0 0,1 448,228 V364 A68,68 0 0,1 380,432 H132 A68,68 0 0,1 64,364 V228 A68,68 0 0,1 132,160 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="256"
+                android:endY="432"
+                android:startX="256"
+                android:startY="160"
+                android:type="linear">
+                <item android:color="#005043" android:offset="0" />
+                <item android:color="#007a50" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Inner group shifted +7px right for equal 37px/37px margins -->
+    <group android:translateX="7">
+        <!-- Speaker circle with camera-style radial lens gradient -->
+        <path
+            android:fillColor="#daf9d2"
+            android:pathData="M176,296 m-82,0 a82,82 0 1,0 164,0 a82,82 0 1,0 -164,0" />
+
+        <path android:pathData="M176,294 m-66,0 a66,66 0 1,0 132,0 a66,66 0 1,0 -132,0">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:centerX="176"
+                    android:centerY="380"
+                    android:gradientRadius="103"
+                    android:type="radial">
+                    <item android:color="#0b8c6b" android:offset="0.1" />
+                    <item android:color="#00362d" android:offset="1" />
+                </gradient>
+            </aapt:attr>
+        </path>
+
+        <path android:pathData="M176,294 m-54,0 a54,54 0 1,0 108,0 a54,54 0 1,0 -108,0">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:centerX="176"
+                    android:centerY="294"
+                    android:gradientRadius="54"
+                    android:type="radial">
+                    <item android:color="#1ca67c" android:offset="0.7" />
+                    <item android:color="#591ca67c" android:offset="1" />
+                </gradient>
+            </aapt:attr>
+        </path>
+
+        <path android:pathData="M176,294 m-54,0 a54,54 0 1,0 108,0 a54,54 0 1,0 -108,0">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:centerX="176"
+                    android:centerY="339"
+                    android:gradientRadius="59"
+                    android:type="radial">
+                    <item android:color="#72c8e4" android:offset="0" />
+                    <item android:color="#0072c8e4" android:offset="1" />
+                </gradient>
+            </aapt:attr>
+        </path>
+
+        <path
+            android:fillColor="#00362d"
+            android:pathData="M176,294 m-18,0 a18,18 0 1,0 36,0 a18,18 0 1,0 -36,0" />
+
+        <!-- Tuning knob -->
+        <path android:pathData="M348,248 m-42,0 a42,42 0 1,0 84,0 a42,42 0 1,0 -84,0">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:endX="348"
+                    android:endY="290"
+                    android:startX="348"
+                    android:startY="206"
+                    android:type="linear">
+                    <item android:color="#72c8e4" android:offset="0" />
+                    <item android:color="#43c667" android:offset="1" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path
+            android:fillColor="#daf9d2"
+            android:pathData="M348,248 m-16,0 a16,16 0 1,0 32,0 a16,16 0 1,0 -32,0" />
+
+        <!-- Indicator bars -->
+        <path
+            android:fillColor="#daf9d2"
+            android:pathData="M303,324 H393 A11,11 0 0,1 404,335 V335 A11,11 0 0,1 393,346 H303 A11,11 0 0,1 292,335 V335 A11,11 0 0,1 303,324 Z" />
+        <path
+            android:fillColor="#72c8e4"
+            android:pathData="M303,362 H357 A11,11 0 0,1 368,373 V373 A11,11 0 0,1 357,384 H303 A11,11 0 0,1 292,373 V373 A11,11 0 0,1 303,362 Z" />
+    </group>
+</vector>

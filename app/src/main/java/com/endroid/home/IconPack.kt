@@ -61,6 +61,22 @@ object IconPack {
                 pkg.endsWith(".calc") ||
                 label == "calculator" -> R.drawable.ic_calculator
 
+            pkg.contains("fmradio") ||
+                pkg.endsWith(".radio") ||
+                label == "radio" ||
+                label == "fm radio" -> R.drawable.ic_radio
+
+            pkg.contains("filemanager") ||
+                pkg.contains("filesjump") ||
+                pkg.contains("documentsui") ||
+                pkg.contains("myfiles") ||
+                pkg.endsWith(".files") ||
+                pkg == "com.google.android.apps.nbu.files" ||
+                label == "files" ||
+                label == "file manager" ||
+                label == "my files" ||
+                label == "filesjump" -> R.drawable.ic_files
+
             pkg == "com.android.settings" ||
                 pkg.endsWith(".settings") ||
                 label == "settings" -> R.drawable.ic_settings
