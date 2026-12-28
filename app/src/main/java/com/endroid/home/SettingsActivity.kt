@@ -28,6 +28,8 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var adapter: HiddenAppsAdapter
     private lateinit var colsValue: TextView
     private lateinit var rowsValue: TextView
+    private lateinit var modeGridButton: MaterialButton
+    private lateinit var modeBubbleButton: MaterialButton
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -45,6 +47,19 @@ class SettingsActivity : AppCompatActivity() {
 
         findViewById<MaterialToolbar>(R.id.settingsToolbar).setNavigationOnClickListener {
             finish()
+        }
+
+        modeGridButton = findViewById(R.id.modeGridButton)
+        modeBubbleButton = findViewById(R.id.modeBubbleButton)
+        updateModeButtons()
+
+        modeGridButton.setOnClickListener {
+            Prefs.setLayoutMode(this, Prefs.LAYOUT_GRID)
+            updateModeButtons()
+        }
+        modeBubbleButton.setOnClickListener {
+            Prefs.setLayoutMode(this, Prefs.LAYOUT_BUBBLE)
+            updateModeButtons()
         }
 
         colsValue = findViewById(R.id.colsValue)
@@ -94,6 +109,14 @@ class SettingsActivity : AppCompatActivity() {
     private fun updateGridLabels() {
         colsValue.text = Prefs.getGridColumns(this).toString()
         rowsValue.text = Prefs.getGridRows(this).toString()
+    }
+
+    private fun updateModeButtons() {
+        val bubble = Prefs.isBubbleMode(this)
+        modeGridButton.isSelected = !bubble
+        modeBubbleButton.isSelected = bubble
+        modeGridButton.alpha = if (bubble) 0.55f else 1f
+        modeBubbleButton.alpha = if (bubble) 1f else 0.55f
     }
 
     private fun loadHiddenApps() {

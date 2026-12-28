@@ -8,12 +8,16 @@ object Prefs {
     private const val KEY_HIDDEN_APPS = "hidden_apps"
     private const val KEY_GRID_COLUMNS = "grid_columns"
     private const val KEY_GRID_ROWS = "grid_rows"
+    private const val KEY_LAYOUT_MODE = "layout_mode"
     private const val ORDER_DELIMITER = "\n"
 
     const val MIN_GRID = 1
     const val MAX_GRID = 8
     const val DEFAULT_COLUMNS = 2
     const val DEFAULT_ROWS = 6
+
+    const val LAYOUT_GRID = "grid"
+    const val LAYOUT_BUBBLE = "bubble"
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -63,4 +67,15 @@ object Prefs {
             .putInt(KEY_GRID_ROWS, rows.coerceIn(MIN_GRID, MAX_GRID))
             .apply()
     }
+
+    fun getLayoutMode(context: Context): String =
+        prefs(context).getString(KEY_LAYOUT_MODE, LAYOUT_GRID) ?: LAYOUT_GRID
+
+    fun setLayoutMode(context: Context, mode: String) {
+        val safe = if (mode == LAYOUT_BUBBLE) LAYOUT_BUBBLE else LAYOUT_GRID
+        prefs(context).edit().putString(KEY_LAYOUT_MODE, safe).apply()
+    }
+
+    fun isBubbleMode(context: Context): Boolean =
+        getLayoutMode(context) == LAYOUT_BUBBLE
 }

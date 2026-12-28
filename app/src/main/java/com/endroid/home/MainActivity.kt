@@ -25,6 +25,8 @@ import java.util.concurrent.Executors
 class MainActivity : AppCompatActivity() {
 
     private lateinit var appGrid: RecyclerView
+    private lateinit var bubbleView: BubbleLauncherView
+    private lateinit var menuAnchor: View
     private lateinit var adapter: AppAdapter
     private lateinit var layoutManager: GridLayoutManager
     private val executor = Executors.newSingleThreadExecutor()
@@ -32,6 +34,7 @@ class MainActivity : AppCompatActivity() {
 
     private var currentColumns = Prefs.DEFAULT_COLUMNS
     private var currentRows = Prefs.DEFAULT_ROWS
+    private var isBubbleMode = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -40,8 +43,12 @@ class MainActivity : AppCompatActivity() {
 
         currentColumns = Prefs.getGridColumns(this)
         currentRows = Prefs.getGridRows(this)
+        isBubbleMode = Prefs.isBubbleMode(this)
 
         appGrid = findViewById(R.id.appGrid)
+        bubbleView = findViewById(R.id.bubbleView)
+        menuAnchor = findViewById(R.id.menuAnchor)
+
         adapter = AppAdapter(
             items = mutableListOf(),
             onAppClick = { app -> launchApp(app) },
@@ -54,16 +61,25 @@ class MainActivity : AppCompatActivity() {
         appGrid.setHasFixedSize(true)
         (appGrid.itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
 
-        ViewCompat.setOnApplyWindowInsetsListener(appGrid) { view, insets ->
+        bubbleView.onAppClick = { app -> launchApp(app) }
+        bubbleView.onAppLongPress = { app, sx, sy ->
+            menuAnchor.translationX = sx
+            menuAnchor.translationY = sy
+            showAppMenu(menuAnchor, app)
+        }
+
+        val root = findViewById<View>(R.id.launcherRoot)
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             val basePad = computeBasePaddingPx(view.width, view.height)
-            view.setPadding(
+            appGrid.setPadding(
                 basePad + bars.left,
                 basePad + bars.top,
                 basePad + bars.right,
                 basePad + bars.bottom
             )
-            view.post { updateTileMetrics() }
+            bubbleView.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            appGrid.post { updateTileMetrics() }
             insets
         }
 
@@ -73,6 +89,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        applyLayoutMode()
         appGrid.post { updateTileMetrics() }
         attachDragHelper()
         loadApps()
@@ -80,8 +97,14 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        val newBubble = Prefs.isBubbleMode(this)
         val newColumns = Prefs.getGridColumns(this)
         val newRows = Prefs.getGridRows(this)
+
+        if (newBubble != isBubbleMode) {
+            isBubbleMode = newBubble
+            applyLayoutMode()
+        }
         if (newColumns != currentColumns || newRows != currentRows) {
             currentColumns = newColumns
             currentRows = newRows
@@ -98,17 +121,40 @@ class MainActivity : AppCompatActivity() {
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
         if (keyCode == KeyEvent.KEYCODE_MENU) {
-            val focused = currentFocus
-            val holder = focused?.let { appGrid.findContainingViewHolder(it) }
-            val app = holder?.bindingAdapterPosition?.let { adapter.getItemAt(it) }
-            if (focused != null && app != null) {
-                showAppMenu(focused, app)
+            if (isBubbleMode) {
+                val target = bubbleView.getFocusedAppAndPos()
+                if (target != null) {
+                    menuAnchor.translationX = target.second
+                    menuAnchor.translationY = target.third
+                    showAppMenu(menuAnchor, target.first)
+                } else {
+                    startActivity(Intent(this, SettingsActivity::class.java))
+                }
             } else {
-                startActivity(Intent(this, SettingsActivity::class.java))
+                val focused = currentFocus
+                val holder = focused?.let { appGrid.findContainingViewHolder(it) }
+                val app = holder?.bindingAdapterPosition?.let { adapter.getItemAt(it) }
+                if (focused != null && app != null) {
+                    showAppMenu(focused, app)
+                } else {
+                    startActivity(Intent(this, SettingsActivity::class.java))
+                }
             }
             return true
         }
         return super.onKeyUp(keyCode, event)
+    }
+
+    private fun applyLayoutMode() {
+        if (isBubbleMode) {
+            appGrid.visibility = View.GONE
+            bubbleView.visibility = View.VISIBLE
+            bubbleView.requestFocus()
+        } else {
+            bubbleView.visibility = View.GONE
+            appGrid.visibility = View.VISIBLE
+            appGrid.post { updateTileMetrics() }
+        }
     }
 
     private fun computeBasePaddingPx(width: Int, height: Int): Int {
@@ -268,6 +314,7 @@ class MainActivity : AppCompatActivity() {
                 MENU_HIDE -> {
                     Prefs.hideApp(this, app.componentKey)
                     adapter.removeItem(app.componentKey)
+                    bubbleView.removeApp(app.componentKey)
                     true
                 }
                 MENU_SETTINGS -> {
@@ -334,6 +381,7 @@ class MainActivity : AppCompatActivity() {
             mainHandler.post {
                 if (!isFinishing && !isDestroyed) {
                     adapter.replaceItems(sorted)
+                    bubbleView.setApps(sorted)
                 }
             }
         }
