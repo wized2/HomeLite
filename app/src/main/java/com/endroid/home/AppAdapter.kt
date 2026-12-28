@@ -48,6 +48,8 @@ class AppAdapter(
 
     override fun getItemCount(): Int = items.size
 
+    fun getItemAt(position: Int): AppItem? = items.getOrNull(position)
+
     fun moveItem(fromPosition: Int, toPosition: Int) {
         if (fromPosition == toPosition || fromPosition !in items.indices || toPosition !in items.indices) {
             return
@@ -62,6 +64,14 @@ class AppAdapter(
             }
         }
         notifyItemMoved(fromPosition, toPosition)
+    }
+
+    fun removeItem(componentKey: String) {
+        val idx = items.indexOfFirst { it.componentKey == componentKey }
+        if (idx >= 0) {
+            items.removeAt(idx)
+            notifyItemRemoved(idx)
+        }
     }
 
     fun replaceItems(newItems: List<AppItem>) {

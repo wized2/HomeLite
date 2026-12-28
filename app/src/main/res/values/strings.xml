@@ -1,4 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">HomeLite</string>
+    <string name="launcher_settings">Launcher settings</string>
+    <string name="action_uninstall">Uninstall</string>
+    <string name="action_disable">Disable</string>
+    <string name="action_app_info">App info</string>
+    <string name="action_hide">Hide</string>
+    <string name="action_settings">Settings</string>
+    <string name="action_restore">Restore</string>
+    <string name="hidden_apps_title">Hidden apps</string>
+    <string name="no_hidden_apps">No hidden apps</string>
+    <string name="reset_order">Reset app order</string>
+    <string name="reset_order_done">App order reset</string>
 </resources>

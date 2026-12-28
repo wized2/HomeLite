@@ -1,0 +1,41 @@
+package com.endroid.home
+
+import android.content.Context
+
+object Prefs {
+    private const val PREFS_NAME = "homelite_prefs"
+    private const val KEY_APP_ORDER = "app_order"
+    private const val KEY_HIDDEN_APPS = "hidden_apps"
+    private const val ORDER_DELIMITER = "\n"
+
+    private fun prefs(context: Context) =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    fun saveOrder(context: Context, keys: List<String>) {
+        prefs(context).edit()
+            .putString(KEY_APP_ORDER, keys.joinToString(ORDER_DELIMITER))
+            .apply()
+    }
+
+    fun loadOrder(context: Context): List<String> {
+        val raw = prefs(context).getString(KEY_APP_ORDER, null).orEmpty()
+        return if (raw.isEmpty()) emptyList() else raw.split(ORDER_DELIMITER)
+    }
+
+    fun clearOrder(context: Context) {
+        prefs(context).edit().remove(KEY_APP_ORDER).apply()
+    }
+
+    fun getHiddenApps(context: Context): Set<String> =
+        prefs(context).getStringSet(KEY_HIDDEN_APPS, emptySet())?.toSet() ?: emptySet()
+
+    fun hideApp(context: Context, componentKey: String) {
+        val updated = getHiddenApps(context).toMutableSet().apply { add(componentKey) }
+        prefs(context).edit().putStringSet(KEY_HIDDEN_APPS, updated).apply()
+    }
+
+    fun unhideApp(context: Context, componentKey: String) {
+        val updated = getHiddenApps(context).toMutableSet().apply { remove(componentKey) }
+        prefs(context).edit().putStringSet(KEY_HIDDEN_APPS, updated).apply()
+    }
+}

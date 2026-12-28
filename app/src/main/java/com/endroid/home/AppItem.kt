@@ -7,5 +7,6 @@ data class AppItem(
     val packageName: String,
     val className: String,
     val label: String,
-    val icon: Drawable
+    val icon: Drawable,
+    val isSystemApp: Boolean
 )
