@@ -1,5 +1,8 @@
 package com.endroid.home
 
+import android.app.Activity
+import android.appwidget.AppWidgetHost
+import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.ApplicationInfo
@@ -33,6 +36,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var menuAnchor: View
     private lateinit var pagerLayoutManager: LinearLayoutManager
     private lateinit var pageAdapter: PageAdapter
+    private lateinit var appWidgetManager: AppWidgetManager
+    private lateinit var appWidgetHost: AppWidgetHost
     private val snapHelper = PagerSnapHelper()
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -41,6 +46,8 @@ class MainActivity : AppCompatActivity() {
     private var currentRows = Prefs.DEFAULT_ROWS
     private var isBubbleMode = false
     private var showWidgetPage = true
+    private var showClockWidget = true
+    private var hostedWidgetIds: List<Int> = emptyList()
     private var currentPage = 0
     private var allApps: List<AppItem> = emptyList()
     private var pageChunks: MutableList<List<AppItem>> = mutableListOf()
@@ -54,10 +61,15 @@ class MainActivity : AppCompatActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_main)
 
+        appWidgetManager = AppWidgetManager.getInstance(this)
+        appWidgetHost = AppWidgetHost(this, APPWIDGET_HOST_ID)
+
         currentColumns = Prefs.getGridColumns(this)
         currentRows = Prefs.getGridRows(this)
         isBubbleMode = Prefs.isBubbleMode(this)
         showWidgetPage = Prefs.isWidgetPageEnabled(this)
+        showClockWidget = Prefs.isClockWidgetVisible(this)
+        hostedWidgetIds = Prefs.getHostedWidgetIds(this)
 
         pagerView = findViewById(R.id.pagerView)
         pageDots = findViewById(R.id.pageDots)
@@ -69,9 +81,18 @@ class MainActivity : AppCompatActivity() {
         snapHelper.attachToRecyclerView(pagerView)
 
         pageAdapter = PageAdapter(
+            appWidgetHost = appWidgetHost,
+            appWidgetManager = appWidgetManager,
             onAppClick = { app -> launchApp(app) },
             onAppMenu = { anchor, app -> showAppMenu(anchor, app) },
             onOpenSettings = { startActivity(Intent(this, SettingsActivity::class.java)) },
+            onAddWidget = { startPickWidget() },
+            onRemoveHostedWidget = { id -> removeHostedWidget(id) },
+            onToggleClockWidget = { visible ->
+                showClockWidget = visible
+                Prefs.setClockWidgetVisible(this, visible)
+                refreshPages()
+            },
             onOrderChanged = { pageIdx, newPageKeys -> handlePageOrderChanged(pageIdx, newPageKeys) },
             onPageEdgeNav = { delta -> scrollToPage(currentPage + delta) }
         )
@@ -108,26 +129,32 @@ class MainActivity : AppCompatActivity() {
             insets
         }
 
-        // Apply initial status bar fallback immediately for Android 8.1 / digiOS
         insetTopPx = getStatusBarHeightFallback()
         applyInsets()
         applyLayoutMode()
     }
 
+    override fun onStart() {
+        super.onStart()
+        runCatching { appWidgetHost.startListening() }
+    }
+
+    override fun onStop() {
+        runCatching { appWidgetHost.stopListening() }
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         val newBubble = Prefs.isBubbleMode(this)
-        val newColumns = Prefs.getGridColumns(this)
-        val newRows = Prefs.getGridRows(this)
-        val newWidget = Prefs.isWidgetPageEnabled(this)
+        currentColumns = Prefs.getGridColumns(this)
+        currentRows = Prefs.getGridRows(this)
+        showWidgetPage = Prefs.isWidgetPageEnabled(this)
+        showClockWidget = Prefs.isClockWidgetVisible(this)
+        hostedWidgetIds = Prefs.getHostedWidgetIds(this)
 
-        val modeChanged = newBubble != isBubbleMode
-        isBubbleMode = newBubble
-        currentColumns = newColumns
-        currentRows = newRows
-        showWidgetPage = newWidget
-
-        if (modeChanged) {
+        if (newBubble != isBubbleMode) {
+            isBubbleMode = newBubble
             applyLayoutMode()
         }
         loadApps()
@@ -136,6 +163,65 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         executor.shutdown()
         super.onDestroy()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun startPickWidget() {
+        val appWidgetId = appWidgetHost.allocateAppWidgetId()
+        val pickIntent = Intent(AppWidgetManager.ACTION_APPWIDGET_PICK).apply {
+            putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+        }
+        runCatching { startActivityForResult(pickIntent, REQUEST_PICK_APPWIDGET) }
+            .onFailure { runCatching { appWidgetHost.deleteAppWidgetId(appWidgetId) } }
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        val appWidgetId = data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+            ?: AppWidgetManager.INVALID_APPWIDGET_ID
+
+        if (requestCode == REQUEST_PICK_APPWIDGET) {
+            if (resultCode == Activity.RESULT_OK && appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                val info = appWidgetManager.getAppWidgetInfo(appWidgetId)
+                if (info?.configure != null) {
+                    val cfgIntent = Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE).apply {
+                        component = info.configure
+                        putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+                    }
+                    runCatching { startActivityForResult(cfgIntent, REQUEST_CREATE_APPWIDGET) }
+                        .onFailure { finishAddWidget(appWidgetId) }
+                } else {
+                    finishAddWidget(appWidgetId)
+                }
+            } else if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                runCatching { appWidgetHost.deleteAppWidgetId(appWidgetId) }
+            }
+        } else if (requestCode == REQUEST_CREATE_APPWIDGET) {
+            if (resultCode == Activity.RESULT_OK && appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                finishAddWidget(appWidgetId)
+            } else if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                runCatching { appWidgetHost.deleteAppWidgetId(appWidgetId) }
+            }
+        }
+    }
+
+    private fun finishAddWidget(appWidgetId: Int) {
+        Prefs.addHostedWidgetId(this, appWidgetId)
+        hostedWidgetIds = Prefs.getHostedWidgetIds(this)
+        if (!showWidgetPage) {
+            showWidgetPage = true
+            Prefs.setWidgetPageEnabled(this, true)
+        }
+        currentPage = 0
+        refreshPages()
+    }
+
+    private fun removeHostedWidget(appWidgetId: Int) {
+        runCatching { appWidgetHost.deleteAppWidgetId(appWidgetId) }
+        Prefs.removeHostedWidgetId(this, appWidgetId)
+        hostedWidgetIds = Prefs.getHostedWidgetIds(this)
+        refreshPages()
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
@@ -252,6 +338,23 @@ class MainActivity : AppCompatActivity() {
         Prefs.saveOrder(this, flattened.map { it.componentKey })
     }
 
+    private fun refreshPages() {
+        pageAdapter.setData(
+            newPages = pageChunks,
+            showWidget = showWidgetPage,
+            clockVisible = showClockWidget,
+            widgetIds = hostedWidgetIds,
+            cols = currentColumns,
+            rowCount = currentRows,
+            padPx = computeBasePaddingPx()
+        )
+        val maxPage = (pageAdapter.getPageCount() - 1).coerceAtLeast(0)
+        if (currentPage > maxPage) currentPage = maxPage
+        pagerView.scrollToPosition(currentPage)
+        applyInsets()
+        renderPageDots()
+    }
+
     private fun showAppMenu(anchor: View, app: AppItem) {
         if (isFinishing || isDestroyed) return
         val popup = PopupMenu(this, anchor, Gravity.CENTER)
@@ -344,7 +447,6 @@ class MainActivity : AppCompatActivity() {
         val customLabels = Prefs.getCustomLabels(this)
         val cols = currentColumns
         val rows = currentRows
-        val widgetEnabled = showWidgetPage
 
         executor.execute {
             val pm = packageManager
@@ -388,20 +490,8 @@ class MainActivity : AppCompatActivity() {
                 if (!isFinishing && !isDestroyed) {
                     allApps = sorted
                     pageChunks = chunks.toMutableList()
-                    pageAdapter.setData(
-                        newPages = chunks,
-                        showWidget = widgetEnabled,
-                        cols = cols,
-                        rowCount = rows,
-                        padPx = computeBasePaddingPx()
-                    )
+                    refreshPages()
                     bubbleView.setApps(sorted)
-
-                    val maxPage = (pageAdapter.getPageCount() - 1).coerceAtLeast(0)
-                    if (currentPage > maxPage) currentPage = maxPage
-                    pagerView.scrollToPosition(currentPage)
-                    applyInsets()
-                    renderPageDots()
                 }
             }
         }
@@ -420,6 +510,9 @@ class MainActivity : AppCompatActivity() {
         (dp * resources.displayMetrics.density).toInt()
 
     companion object {
+        private const val APPWIDGET_HOST_ID = 1024
+        private const val REQUEST_PICK_APPWIDGET = 2001
+        private const val REQUEST_CREATE_APPWIDGET = 2002
         private const val MENU_RENAME = 0
         private const val MENU_UNINSTALL = 1
         private const val MENU_APP_INFO = 2

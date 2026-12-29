@@ -11,6 +11,8 @@ object Prefs {
     private const val KEY_LAYOUT_MODE = "layout_mode"
     private const val KEY_CUSTOM_LABELS = "custom_labels"
     private const val KEY_SHOW_WIDGET_PAGE = "show_widget_page"
+    private const val KEY_SHOW_CLOCK_WIDGET = "show_clock_widget"
+    private const val KEY_HOSTED_WIDGET_IDS = "hosted_widget_ids"
     private const val ORDER_DELIMITER = "\n"
     private const val LABEL_SEP = "\t"
 
@@ -87,6 +89,32 @@ object Prefs {
 
     fun setWidgetPageEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_SHOW_WIDGET_PAGE, enabled).apply()
+    }
+
+    fun isClockWidgetVisible(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_SHOW_CLOCK_WIDGET, true)
+
+    fun setClockWidgetVisible(context: Context, visible: Boolean) {
+        prefs(context).edit().putBoolean(KEY_SHOW_CLOCK_WIDGET, visible).apply()
+    }
+
+    fun getHostedWidgetIds(context: Context): List<Int> {
+        val raw = prefs(context).getString(KEY_HOSTED_WIDGET_IDS, null).orEmpty()
+        if (raw.isEmpty()) return emptyList()
+        return raw.split(",").mapNotNull { it.toIntOrNull() }
+    }
+
+    fun addHostedWidgetId(context: Context, id: Int) {
+        val current = getHostedWidgetIds(context).toMutableList()
+        if (id !in current) {
+            current.add(id)
+            prefs(context).edit().putString(KEY_HOSTED_WIDGET_IDS, current.joinToString(",")).apply()
+        }
+    }
+
+    fun removeHostedWidgetId(context: Context, id: Int) {
+        val current = getHostedWidgetIds(context).filter { it != id }
+        prefs(context).edit().putString(KEY_HOSTED_WIDGET_IDS, current.joinToString(",")).apply()
     }
 
     fun getCustomLabels(context: Context): Map<String, String> {

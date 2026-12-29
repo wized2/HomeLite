@@ -5,7 +5,7 @@
     <string name="layout_mode_title">Layout mode</string>
     <string name="layout_grid">Grid</string>
     <string name="layout_bubble">Bubble</string>
-    <string name="widget_page_label">Clock home page</string>
+    <string name="widget_page_label">Widget home page</string>
     <string name="grid_layout_title">Grid layout</string>
     <string name="columns_label">Columns</string>
     <string name="rows_label">Rows</string>
@@ -16,6 +16,10 @@
     <string name="action_hide">Hide</string>
     <string name="action_settings">Settings</string>
     <string name="action_restore">Restore</string>
+    <string name="action_add_widget">Add widget</string>
+    <string name="action_remove_widget">Remove widget</string>
+    <string name="action_show_clock">Show clock widget</string>
+    <string name="action_remove_clock">Remove clock widget</string>
     <string name="rename_hint">Custom name (blank = default)</string>
     <string name="rename_save">Save</string>
     <string name="rename_reset">Reset</string>
