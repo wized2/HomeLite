@@ -5,14 +5,21 @@
     android:layout_height="match_parent">
 
     <androidx.recyclerview.widget.RecyclerView
-        android:id="@+id/appGrid"
+        android:id="@+id/pagerView"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:clipToPadding="false"
-        android:descendantFocusability="afterDescendants"
         android:overScrollMode="never"
-        android:padding="4dp"
         android:scrollbars="none" />
+
+    <LinearLayout
+        android:id="@+id/pageDots"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="4dp"
+        android:gravity="center"
+        android:orientation="horizontal" />
 
     <com.endroid.home.BubbleLauncherView
         android:id="@+id/bubbleView"

@@ -3,6 +3,7 @@ package com.endroid.home
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -11,30 +12,42 @@ import android.provider.Settings
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
+import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.PopupMenu
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.recyclerview.widget.GridLayoutManager
-import androidx.recyclerview.widget.ItemTouchHelper
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.PagerSnapHelper
 import androidx.recyclerview.widget.RecyclerView
-import androidx.recyclerview.widget.SimpleItemAnimator
 import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var appGrid: RecyclerView
+    private lateinit var pagerView: RecyclerView
+    private lateinit var pageDots: LinearLayout
     private lateinit var bubbleView: BubbleLauncherView
     private lateinit var menuAnchor: View
-    private lateinit var adapter: AppAdapter
-    private lateinit var layoutManager: GridLayoutManager
+    private lateinit var pagerLayoutManager: LinearLayoutManager
+    private lateinit var pageAdapter: PageAdapter
+    private val snapHelper = PagerSnapHelper()
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private var currentColumns = Prefs.DEFAULT_COLUMNS
     private var currentRows = Prefs.DEFAULT_ROWS
     private var isBubbleMode = false
+    private var showWidgetPage = true
+    private var currentPage = 0
+    private var allApps: List<AppItem> = emptyList()
+    private var pageChunks: MutableList<List<AppItem>> = mutableListOf()
+    private var insetTopPx = 0
+    private var insetBottomPx = 0
+    private var insetLeftPx = 0
+    private var insetRightPx = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -44,22 +57,38 @@ class MainActivity : AppCompatActivity() {
         currentColumns = Prefs.getGridColumns(this)
         currentRows = Prefs.getGridRows(this)
         isBubbleMode = Prefs.isBubbleMode(this)
+        showWidgetPage = Prefs.isWidgetPageEnabled(this)
 
-        appGrid = findViewById(R.id.appGrid)
+        pagerView = findViewById(R.id.pagerView)
+        pageDots = findViewById(R.id.pageDots)
         bubbleView = findViewById(R.id.bubbleView)
         menuAnchor = findViewById(R.id.menuAnchor)
 
-        adapter = AppAdapter(
-            items = mutableListOf(),
-            onAppClick = { app -> launchApp(app) },
-            onAppMenu = { anchor, app -> showAppMenu(anchor, app) }
-        )
+        pagerLayoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
+        pagerView.layoutManager = pagerLayoutManager
+        snapHelper.attachToRecyclerView(pagerView)
 
-        layoutManager = GridLayoutManager(this, currentColumns)
-        appGrid.layoutManager = layoutManager
-        appGrid.adapter = adapter
-        appGrid.setHasFixedSize(true)
-        (appGrid.itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
+        pageAdapter = PageAdapter(
+            onAppClick = { app -> launchApp(app) },
+            onAppMenu = { anchor, app -> showAppMenu(anchor, app) },
+            onOpenSettings = { startActivity(Intent(this, SettingsActivity::class.java)) },
+            onOrderChanged = { pageIdx, newPageKeys -> handlePageOrderChanged(pageIdx, newPageKeys) },
+            onPageEdgeNav = { delta -> scrollToPage(currentPage + delta) }
+        )
+        pagerView.adapter = pageAdapter
+
+        pagerView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+                if (newState == RecyclerView.SCROLL_STATE_IDLE) {
+                    val snapView = snapHelper.findSnapView(pagerLayoutManager) ?: return
+                    val pos = pagerLayoutManager.getPosition(snapView)
+                    if (pos != RecyclerView.NO_POSITION && pos != currentPage) {
+                        currentPage = pos
+                        renderPageDots()
+                    }
+                }
+            }
+        })
 
         bubbleView.onAppClick = { app -> launchApp(app) }
         bubbleView.onAppLongPress = { app, sx, sy ->
@@ -69,30 +98,20 @@ class MainActivity : AppCompatActivity() {
         }
 
         val root = findViewById<View>(R.id.launcherRoot)
-        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            val basePad = computeBasePaddingPx(view.width, view.height)
-            appGrid.setPadding(
-                basePad + bars.left,
-                basePad + bars.top,
-                basePad + bars.right,
-                basePad + bars.bottom
-            )
-            bubbleView.setPadding(bars.left, bars.top, bars.right, bars.bottom)
-            appGrid.post { updateTileMetrics() }
+            insetTopPx = if (bars.top > 0) bars.top else getStatusBarHeightFallback()
+            insetBottomPx = bars.bottom
+            insetLeftPx = bars.left
+            insetRightPx = bars.right
+            applyInsets()
             insets
         }
 
-        appGrid.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
-            if ((right - left) != (oldRight - oldLeft) || (bottom - top) != (oldBottom - oldTop)) {
-                updateTileMetrics()
-            }
-        }
-
+        // Apply initial status bar fallback immediately for Android 8.1 / digiOS
+        insetTopPx = getStatusBarHeightFallback()
+        applyInsets()
         applyLayoutMode()
-        appGrid.post { updateTileMetrics() }
-        attachDragHelper()
-        loadApps()
     }
 
     override fun onResume() {
@@ -100,16 +119,16 @@ class MainActivity : AppCompatActivity() {
         val newBubble = Prefs.isBubbleMode(this)
         val newColumns = Prefs.getGridColumns(this)
         val newRows = Prefs.getGridRows(this)
+        val newWidget = Prefs.isWidgetPageEnabled(this)
 
-        if (newBubble != isBubbleMode) {
-            isBubbleMode = newBubble
+        val modeChanged = newBubble != isBubbleMode
+        isBubbleMode = newBubble
+        currentColumns = newColumns
+        currentRows = newRows
+        showWidgetPage = newWidget
+
+        if (modeChanged) {
             applyLayoutMode()
-        }
-        if (newColumns != currentColumns || newRows != currentRows) {
-            currentColumns = newColumns
-            currentRows = newRows
-            layoutManager.spanCount = currentColumns
-            updateTileMetrics()
         }
         loadApps()
     }
@@ -132,8 +151,14 @@ class MainActivity : AppCompatActivity() {
                 }
             } else {
                 val focused = currentFocus
-                val holder = focused?.let { appGrid.findContainingViewHolder(it) }
-                val app = holder?.bindingAdapterPosition?.let { adapter.getItemAt(it) }
+                val parentGrid = focused?.parent as? RecyclerView
+                val holder = if (parentGrid != null && focused != null) {
+                    parentGrid.findContainingViewHolder(focused)
+                } else {
+                    null
+                }
+                val appAdapter = parentGrid?.adapter as? AppAdapter
+                val app = holder?.bindingAdapterPosition?.let { appAdapter?.getItemAt(it) }
                 if (focused != null && app != null) {
                     showAppMenu(focused, app)
                 } else {
@@ -145,166 +170,106 @@ class MainActivity : AppCompatActivity() {
         return super.onKeyUp(keyCode, event)
     }
 
+    private fun getStatusBarHeightFallback(): Int {
+        val resId = resources.getIdentifier("status_bar_height", "dimen", "android")
+        return if (resId > 0) resources.getDimensionPixelSize(resId) else dpToPx(20)
+    }
+
+    private fun applyInsets() {
+        val dotsSpace = if (pageAdapter.getPageCount() > 1) dpToPx(14) else 0
+        pagerView.setPadding(insetLeftPx, insetTopPx, insetRightPx, insetBottomPx + dotsSpace)
+        val lp = pageDots.layoutParams as? android.widget.FrameLayout.LayoutParams
+        if (lp != null) {
+            lp.bottomMargin = insetBottomPx + dpToPx(4)
+            pageDots.layoutParams = lp
+        }
+        bubbleView.setPadding(insetLeftPx, insetTopPx, insetRightPx, insetBottomPx)
+    }
+
     private fun applyLayoutMode() {
         if (isBubbleMode) {
-            appGrid.visibility = View.GONE
+            pagerView.visibility = View.GONE
+            pageDots.visibility = View.GONE
             bubbleView.visibility = View.VISIBLE
             bubbleView.requestFocus()
         } else {
             bubbleView.visibility = View.GONE
-            appGrid.visibility = View.VISIBLE
-            appGrid.post { updateTileMetrics() }
+            pagerView.visibility = View.VISIBLE
+            pageDots.visibility = View.VISIBLE
         }
     }
 
-    private fun computeBasePaddingPx(width: Int, height: Int): Int {
-        val minDim = minOf(
-            if (width > 0) width else resources.displayMetrics.widthPixels,
-            if (height > 0) height else resources.displayMetrics.heightPixels
-        )
-        return when {
-            minDim <= 260 -> 2
-            minDim <= 360 -> 4
-            else -> dpToPx(8)
+    private fun scrollToPage(index: Int) {
+        val maxPage = (pageAdapter.getPageCount() - 1).coerceAtLeast(0)
+        val target = index.coerceIn(0, maxPage)
+        currentPage = target
+        pagerView.smoothScrollToPosition(target)
+        pagerView.postDelayed({
+            val holder = pagerView.findViewHolderForAdapterPosition(target)
+            if (holder is PageAdapter.GridViewHolder) {
+                holder.grid.getChildAt(0)?.requestFocus()
+            } else {
+                holder?.itemView?.findViewById<View>(R.id.clockWidgetCard)?.requestFocus()
+            }
+        }, 180)
+        renderPageDots()
+    }
+
+    private fun renderPageDots() {
+        pageDots.removeAllViews()
+        val total = pageAdapter.getPageCount()
+        if (total <= 1 || isBubbleMode) {
+            pageDots.visibility = View.GONE
+            return
+        }
+        pageDots.visibility = View.VISIBLE
+        val size = dpToPx(5)
+        val gap = dpToPx(5)
+        for (i in 0 until total) {
+            val dot = View(this)
+            val lp = LinearLayout.LayoutParams(size, size)
+            if (i > 0) lp.marginStart = gap
+            dot.layoutParams = lp
+            dot.background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(if (i == currentPage) 0xFFFFFFFF.toInt() else 0x66FFFFFF)
+            }
+            dot.setOnClickListener { scrollToPage(i) }
+            pageDots.addView(dot)
         }
     }
 
-    private fun updateTileMetrics() {
-        val innerWidth = appGrid.width - appGrid.paddingLeft - appGrid.paddingRight
-        val innerHeight = appGrid.height - appGrid.paddingTop - appGrid.paddingBottom
-        if (innerWidth <= 0 || innerHeight <= 0) return
-
-        val cellWidth = innerWidth / currentColumns
-        val cellHeight = innerHeight / currentRows
-        val minCell = minOf(cellWidth, cellHeight)
-
-        val marginPx = (minCell * 0.04f).toInt().coerceIn(1, dpToPx(6))
-        val tileWidth = (cellWidth - marginPx * 2).coerceAtLeast(16)
-        val tileHeight = (cellHeight - marginPx * 2).coerceAtLeast(16)
-        val minTile = minOf(tileWidth, tileHeight)
-
-        val paddingPx = (minTile * 0.08f).toInt().coerceIn(1, dpToPx(10))
-        val showLabel = tileHeight >= dpToPx(34) && tileWidth >= dpToPx(42)
-
-        val labelTextSizePx = if (showLabel) {
-            (minTile * 0.17f).coerceIn(spToPx(8f), spToPx(15f))
-        } else {
-            0f
+    private fun handlePageOrderChanged(pageIndex: Int, newPageKeys: List<String>) {
+        val byKey = allApps.associateBy { it.componentKey }
+        val updatedPage = newPageKeys.mapNotNull { byKey[it] }
+        val updatedChunks = pageChunks.mapIndexed { idx, chunk ->
+            if (idx == pageIndex) updatedPage else chunk
         }
-        val labelTopMarginPx = if (showLabel) {
-            (tileHeight * 0.04f).toInt().coerceIn(1, dpToPx(6))
-        } else {
-            0
-        }
-        val reservedLabelHeight = if (showLabel) {
-            (labelTextSizePx * 1.25f).toInt() + labelTopMarginPx
-        } else {
-            0
-        }
-
-        val maxIconW = tileWidth - paddingPx * 2
-        val maxIconH = tileHeight - paddingPx * 2 - reservedLabelHeight
-        val iconSizePx = minOf(maxIconW, maxIconH).coerceAtLeast(12)
-
-        adapter.metrics = AppAdapter.TileMetrics(
-            rowHeightPx = tileHeight,
-            iconSizePx = iconSizePx,
-            marginPx = marginPx,
-            paddingPx = paddingPx,
-            labelTopMarginPx = labelTopMarginPx,
-            labelTextSizePx = labelTextSizePx,
-            showLabel = showLabel
-        )
-    }
-
-    private fun attachDragHelper() {
-        val callback = object : ItemTouchHelper.SimpleCallback(
-            ItemTouchHelper.UP or ItemTouchHelper.DOWN or ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT,
-            0
-        ) {
-            private var dragMoved = false
-            private var draggedPosition = RecyclerView.NO_POSITION
-
-            override fun onMove(
-                recyclerView: RecyclerView,
-                viewHolder: RecyclerView.ViewHolder,
-                target: RecyclerView.ViewHolder
-            ): Boolean {
-                val from = viewHolder.bindingAdapterPosition
-                val to = target.bindingAdapterPosition
-                if (from == RecyclerView.NO_POSITION || to == RecyclerView.NO_POSITION) {
-                    return false
-                }
-                if (from != to) {
-                    dragMoved = true
-                    draggedPosition = to
-                    adapter.moveItem(from, to)
-                }
-                return true
-            }
-
-            override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {
-                // Swipe disabled; drag-to-reorder only.
-            }
-
-            override fun onSelectedChanged(viewHolder: RecyclerView.ViewHolder?, actionState: Int) {
-                super.onSelectedChanged(viewHolder, actionState)
-                if (actionState == ItemTouchHelper.ACTION_STATE_DRAG && viewHolder != null) {
-                    dragMoved = false
-                    draggedPosition = viewHolder.bindingAdapterPosition
-                    viewHolder.itemView.scaleX = 1.05f
-                    viewHolder.itemView.scaleY = 1.05f
-                    viewHolder.itemView.alpha = 0.9f
-                }
-            }
-
-            override fun clearView(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder) {
-                super.clearView(recyclerView, viewHolder)
-                viewHolder.itemView.scaleX = 1f
-                viewHolder.itemView.scaleY = 1f
-                viewHolder.itemView.alpha = 1f
-
-                if (dragMoved) {
-                    Prefs.saveOrder(this@MainActivity, adapter.currentKeys())
-                } else {
-                    val pos = if (draggedPosition != RecyclerView.NO_POSITION) {
-                        draggedPosition
-                    } else {
-                        viewHolder.bindingAdapterPosition
-                    }
-                    val app = adapter.getItemAt(pos)
-                    if (app != null) {
-                        viewHolder.itemView.post {
-                            showAppMenu(viewHolder.itemView, app)
-                        }
-                    }
-                }
-                dragMoved = false
-                draggedPosition = RecyclerView.NO_POSITION
-            }
-
-            override fun isLongPressDragEnabled(): Boolean = true
-        }
-        ItemTouchHelper(callback).attachToRecyclerView(appGrid)
+        val flattened = updatedChunks.flatten()
+        allApps = flattened
+        pageChunks = updatedChunks.toMutableList()
+        pageAdapter.updatePage(pageIndex, updatedPage)
+        Prefs.saveOrder(this, flattened.map { it.componentKey })
     }
 
     private fun showAppMenu(anchor: View, app: AppItem) {
         if (isFinishing || isDestroyed) return
         val popup = PopupMenu(this, anchor, Gravity.CENTER)
         val uninstallLabel = if (app.isSystemApp) R.string.action_disable else R.string.action_uninstall
-        popup.menu.add(0, MENU_UNINSTALL, 0, uninstallLabel)
-        popup.menu.add(0, MENU_APP_INFO, 1, R.string.action_app_info)
-        popup.menu.add(0, MENU_HIDE, 2, R.string.action_hide)
-        popup.menu.add(0, MENU_SETTINGS, 3, R.string.action_settings)
+        popup.menu.add(0, MENU_RENAME, 0, R.string.action_rename)
+        popup.menu.add(0, MENU_UNINSTALL, 1, uninstallLabel)
+        popup.menu.add(0, MENU_APP_INFO, 2, R.string.action_app_info)
+        popup.menu.add(0, MENU_HIDE, 3, R.string.action_hide)
+        popup.menu.add(0, MENU_SETTINGS, 4, R.string.action_settings)
 
         popup.setOnMenuItemClickListener { item ->
             when (item.itemId) {
+                MENU_RENAME -> {
+                    showRenameDialog(app)
+                    true
+                }
                 MENU_UNINSTALL -> {
-                    if (app.isSystemApp) {
-                        openAppInfo(app.packageName)
-                    } else {
-                        uninstallApp(app.packageName)
-                    }
+                    if (app.isSystemApp) openAppInfo(app.packageName) else uninstallApp(app.packageName)
                     true
                 }
                 MENU_APP_INFO -> {
@@ -313,8 +278,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 MENU_HIDE -> {
                     Prefs.hideApp(this, app.componentKey)
-                    adapter.removeItem(app.componentKey)
-                    bubbleView.removeApp(app.componentKey)
+                    loadApps()
                     true
                 }
                 MENU_SETTINGS -> {
@@ -325,6 +289,29 @@ class MainActivity : AppCompatActivity() {
             }
         }
         popup.show()
+    }
+
+    private fun showRenameDialog(app: AppItem) {
+        if (isFinishing || isDestroyed) return
+        val input = EditText(this).apply {
+            hint = getString(R.string.rename_hint)
+            setText(app.label)
+            setSelection(text.length)
+            setSingleLine(true)
+        }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.action_rename)
+            .setView(input)
+            .setPositiveButton(R.string.rename_save) { _, _ ->
+                Prefs.setCustomLabel(this, app.componentKey, input.text.toString())
+                loadApps()
+            }
+            .setNeutralButton(R.string.rename_reset) { _, _ ->
+                Prefs.setCustomLabel(this, app.componentKey, null)
+                loadApps()
+            }
+            .setNegativeButton(R.string.action_cancel, null)
+            .show()
     }
 
     private fun uninstallApp(packageName: String) {
@@ -342,9 +329,23 @@ class MainActivity : AppCompatActivity() {
         runCatching { startActivity(intent) }
     }
 
+    private fun computeBasePaddingPx(): Int {
+        val minDim = minOf(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels)
+        return when {
+            minDim <= 260 -> 2
+            minDim <= 360 -> 4
+            else -> dpToPx(6)
+        }
+    }
+
     private fun loadApps() {
         val savedOrder = Prefs.loadOrder(this)
         val hiddenApps = Prefs.getHiddenApps(this)
+        val customLabels = Prefs.getCustomLabels(this)
+        val cols = currentColumns
+        val rows = currentRows
+        val widgetEnabled = showWidgetPage
+
         executor.execute {
             val pm = packageManager
             val queryIntent = Intent(Intent.ACTION_MAIN).apply {
@@ -360,14 +361,16 @@ class MainActivity : AppCompatActivity() {
                 .map { info ->
                     val pkg = info.activityInfo.packageName
                     val cls = info.activityInfo.name
-                    val label = info.loadLabel(pm).toString()
+                    val key = "$pkg/$cls"
+                    val defaultLabel = info.loadLabel(pm).toString()
+                    val displayLabel = customLabels[key] ?: defaultLabel
                     val isSystem = (info.activityInfo.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
                     AppItem(
-                        componentKey = "$pkg/$cls",
+                        componentKey = key,
                         packageName = pkg,
                         className = cls,
-                        label = label,
-                        icon = IconPack.loadIcon(this, pm, info, label),
+                        label = displayLabel,
+                        icon = IconPack.loadIcon(this, pm, info, defaultLabel),
                         isSystemApp = isSystem
                     )
                 }
@@ -378,10 +381,27 @@ class MainActivity : AppCompatActivity() {
                     .thenBy { it.label.lowercase() }
             )
 
+            val perPage = (cols * rows).coerceAtLeast(1)
+            val chunks = if (sorted.isEmpty()) emptyList() else sorted.chunked(perPage)
+
             mainHandler.post {
                 if (!isFinishing && !isDestroyed) {
-                    adapter.replaceItems(sorted)
+                    allApps = sorted
+                    pageChunks = chunks.toMutableList()
+                    pageAdapter.setData(
+                        newPages = chunks,
+                        showWidget = widgetEnabled,
+                        cols = cols,
+                        rowCount = rows,
+                        padPx = computeBasePaddingPx()
+                    )
                     bubbleView.setApps(sorted)
+
+                    val maxPage = (pageAdapter.getPageCount() - 1).coerceAtLeast(0)
+                    if (currentPage > maxPage) currentPage = maxPage
+                    pagerView.scrollToPosition(currentPage)
+                    applyInsets()
+                    renderPageDots()
                 }
             }
         }
@@ -399,10 +419,8 @@ class MainActivity : AppCompatActivity() {
     private fun dpToPx(dp: Int): Int =
         (dp * resources.displayMetrics.density).toInt()
 
-    private fun spToPx(sp: Float): Float =
-        sp * resources.displayMetrics.scaledDensity
-
     companion object {
+        private const val MENU_RENAME = 0
         private const val MENU_UNINSTALL = 1
         private const val MENU_APP_INFO = 2
         private const val MENU_HIDE = 3

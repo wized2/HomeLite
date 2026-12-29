@@ -55,6 +55,15 @@
                 android:text="@string/layout_bubble" />
         </LinearLayout>
 
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/widgetPageSwitch"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:text="@string/widget_page_label"
+            android:textAppearance="?attr/textAppearanceBodyMedium" />
+
         <View
             android:layout_width="match_parent"
             android:layout_height="1dp"

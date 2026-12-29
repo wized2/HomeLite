@@ -19,6 +19,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.materialswitch.MaterialSwitch
 import java.util.concurrent.Executors
 
 class SettingsActivity : AppCompatActivity() {
@@ -60,6 +61,12 @@ class SettingsActivity : AppCompatActivity() {
         modeBubbleButton.setOnClickListener {
             Prefs.setLayoutMode(this, Prefs.LAYOUT_BUBBLE)
             updateModeButtons()
+        }
+
+        val widgetSwitch = findViewById<MaterialSwitch>(R.id.widgetPageSwitch)
+        widgetSwitch.isChecked = Prefs.isWidgetPageEnabled(this)
+        widgetSwitch.setOnCheckedChangeListener { _, isChecked ->
+            Prefs.setWidgetPageEnabled(this, isChecked)
         }
 
         colsValue = findViewById(R.id.colsValue)
@@ -121,6 +128,7 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun loadHiddenApps() {
         val hiddenKeys = Prefs.getHiddenApps(this)
+        val customLabels = Prefs.getCustomLabels(this)
         if (hiddenKeys.isEmpty()) {
             adapter.replaceItems(emptyList())
             updateEmptyState()
@@ -138,14 +146,15 @@ class SettingsActivity : AppCompatActivity() {
                     val cls = info.activityInfo.name
                     val key = "$pkg/$cls"
                     if (key !in hiddenKeys) return@mapNotNull null
-                    val label = info.loadLabel(pm).toString()
+                    val defaultLabel = info.loadLabel(pm).toString()
+                    val displayLabel = customLabels[key] ?: defaultLabel
                     val isSystem = (info.activityInfo.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
                     AppItem(
                         componentKey = key,
                         packageName = pkg,
                         className = cls,
-                        label = label,
-                        icon = IconPack.loadIcon(this, pm, info, label),
+                        label = displayLabel,
+                        icon = IconPack.loadIcon(this, pm, info, defaultLabel),
                         isSystemApp = isSystem
                     )
                 }

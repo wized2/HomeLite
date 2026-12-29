@@ -9,7 +9,10 @@ object Prefs {
     private const val KEY_GRID_COLUMNS = "grid_columns"
     private const val KEY_GRID_ROWS = "grid_rows"
     private const val KEY_LAYOUT_MODE = "layout_mode"
+    private const val KEY_CUSTOM_LABELS = "custom_labels"
+    private const val KEY_SHOW_WIDGET_PAGE = "show_widget_page"
     private const val ORDER_DELIMITER = "\n"
+    private const val LABEL_SEP = "\t"
 
     const val MIN_GRID = 1
     const val MAX_GRID = 8
@@ -78,4 +81,36 @@ object Prefs {
 
     fun isBubbleMode(context: Context): Boolean =
         getLayoutMode(context) == LAYOUT_BUBBLE
+
+    fun isWidgetPageEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_SHOW_WIDGET_PAGE, true)
+
+    fun setWidgetPageEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_SHOW_WIDGET_PAGE, enabled).apply()
+    }
+
+    fun getCustomLabels(context: Context): Map<String, String> {
+        val raw = prefs(context).getString(KEY_CUSTOM_LABELS, null).orEmpty()
+        if (raw.isEmpty()) return emptyMap()
+        val map = mutableMapOf<String, String>()
+        for (line in raw.split(ORDER_DELIMITER)) {
+            val idx = line.indexOf(LABEL_SEP)
+            if (idx > 0 && idx < line.length - 1) {
+                map[line.substring(0, idx)] = line.substring(idx + 1)
+            }
+        }
+        return map
+    }
+
+    fun setCustomLabel(context: Context, componentKey: String, label: String?) {
+        val map = getCustomLabels(context).toMutableMap()
+        val trimmed = label?.trim().orEmpty()
+        if (trimmed.isEmpty()) {
+            map.remove(componentKey)
+        } else {
+            map[componentKey] = trimmed
+        }
+        val encoded = map.entries.joinToString(ORDER_DELIMITER) { "${it.key}$LABEL_SEP${it.value}" }
+        prefs(context).edit().putString(KEY_CUSTOM_LABELS, encoded).apply()
+    }
 }
